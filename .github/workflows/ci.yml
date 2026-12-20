@@ -71,7 +71,7 @@ jobs:
       - name: Stage plugin directory
         run: |
           mkdir -p dist/qgis_osx_icon_fix
-          cp qgis_osx_icon_fix/__init__.py qgis_osx_icon_fix/metadata.txt qgis_osx_icon_fix/plugin.py qgis_osx_icon_fix/icon.png dist/qgis_osx_icon_fix/
+          cp qgis_osx_icon_fix/__init__.py qgis_osx_icon_fix/metadata.txt qgis_osx_icon_fix/plugin.py qgis_osx_icon_fix/icon.png qgis_osx_icon_fix/LICENSE dist/qgis_osx_icon_fix/
 
       - name: Upload plugin artifact
         uses: actions/upload-artifact@v4
