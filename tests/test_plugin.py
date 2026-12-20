@@ -21,12 +21,20 @@ class _FakeIface(QObject):
         super().__init__()
         self._main_window = main_window
         self._message_bar = MagicMock()
+        self.added_menu_actions: list[tuple[str, QAction]] = []
+        self.removed_menu_actions: list[tuple[str, QAction]] = []
 
     def mainWindow(self) -> QMainWindow:
         return self._main_window
 
     def messageBar(self) -> MagicMock:
         return self._message_bar
+
+    def addPluginToMenu(self, name: str, action: QAction) -> None:
+        self.added_menu_actions.append((name, action))
+
+    def removePluginMenu(self, name: str, action: QAction) -> None:
+        self.removed_menu_actions.append((name, action))
 
 
 class OsxIconFixPluginTests(unittest.TestCase):
@@ -125,6 +133,32 @@ class OsxIconFixPluginTests(unittest.TestCase):
         self.assertIn("5.15.2", message)
         self.assertIn("Qt < 6", message)
         qgis.core.QgsMessageLog.logMessage.assert_called_once()
+
+    def test_plugin_menu_reapply_and_about(self) -> None:
+        with patch.object(sys, "platform", "darwin"):
+            self.plugin.initGui()
+
+        self.assertEqual(len(self.iface.added_menu_actions), 2)
+        menu_names = {name for name, _ in self.iface.added_menu_actions}
+        self.assertEqual(menu_names, {"OSX Icon Fix"})
+
+        reapply_action = self.iface.added_menu_actions[0][1]
+        about_action = self.iface.added_menu_actions[1][1]
+
+        late_action = QAction("Late", self.main_window)
+        late_action.setIconVisibleInMenu(False)
+        with patch.object(sys, "platform", "darwin"):
+            reapply_action.trigger()
+        self.assertTrue(late_action.isIconVisibleInMenu())
+        self.iface.messageBar().pushInfo.assert_called()
+
+        with patch.object(plugin_mod.QMessageBox, "about") as mock_about:
+            about_action.trigger()
+        mock_about.assert_called_once()
+        self.assertIn(plugin_mod.ISSUE_URL, mock_about.call_args[0][2])
+
+        self.plugin.unload()
+        self.assertEqual(len(self.iface.removed_menu_actions), 2)
 
 
 if __name__ == "__main__":

@@ -1,6 +1,7 @@
 """QGIS plugin that restores menu icons on macOS (QGIS issue #64829)."""
 
 import sys
+from pathlib import Path
 
 from qgis.PyQt.QtCore import (
     QT_VERSION,
@@ -10,10 +11,13 @@ from qgis.PyQt.QtCore import (
     QObject,
     Qt,
 )
-from qgis.PyQt.QtGui import QAction, QActionEvent
-from qgis.PyQt.QtWidgets import QApplication, QMenu
+from qgis.PyQt.QtGui import QAction, QActionEvent, QIcon
+from qgis.PyQt.QtWidgets import QApplication, QMenu, QMessageBox
 
 QT6_MIN_VERSION = 0x060000
+PLUGIN_MENU_NAME = "OSX Icon Fix"
+ISSUE_URL = "https://github.com/qgis/QGIS/issues/64829"
+REPO_URL = "https://github.com/SiggyF/qgis-osx-icon-fix"
 
 
 def _ensure_action_icon_visible(action: QAction) -> bool:
@@ -59,19 +63,45 @@ class OsxIconFixPlugin:
         self.iface = iface
         self._event_filter: _MenuIconEventFilter | None = None
         self._connected_init = False
+        self._menu_actions: list[QAction] = []
+
+    def _push_info(self, message: str) -> None:
+        """Display an informational message in the QGIS message bar."""
+        message_bar = self.iface.messageBar() if self.iface is not None else None
+        if message_bar is not None:
+            message_bar.pushInfo(PLUGIN_MENU_NAME, message)
 
     def _notify_not_needed(self, reason: str) -> None:
         """Inform the user why the plugin is inactive."""
-        message_bar = self.iface.messageBar() if self.iface is not None else None
-        if message_bar is not None:
-            message_bar.pushInfo("OSX Icon Fix", reason)
+        self._push_info(reason)
 
         from qgis.core import Qgis, QgsMessageLog
 
-        QgsMessageLog.logMessage(reason, "OSX Icon Fix", Qgis.MessageLevel.Info)
+        QgsMessageLog.logMessage(reason, PLUGIN_MENU_NAME, Qgis.MessageLevel.Info)
+
+    def _add_plugin_menu(self) -> None:
+        """Register Re-apply and About actions under Plugins -> OSX Icon Fix."""
+        if self.iface is None:
+            return
+
+        icon_path = Path(__file__).resolve().parent / "icon.png"
+        icon = QIcon(str(icon_path)) if icon_path.is_file() else QIcon()
+        parent = self.iface.mainWindow()
+
+        reapply_action = QAction(icon, "Re-apply Menu Icon Fix", parent)
+        reapply_action.triggered.connect(self.reapply_from_menu)
+
+        about_action = QAction(icon, "About OSX Icon Fix", parent)
+        about_action.triggered.connect(self.show_about)
+
+        for action in (reapply_action, about_action):
+            self.iface.addPluginToMenu(PLUGIN_MENU_NAME, action)
+            self._menu_actions.append(action)
 
     def initGui(self) -> None:
         """Apply the macOS Qt 6 menu icon workaround and watch for new actions."""
+        self._add_plugin_menu()
+
         if sys.platform != "darwin":
             return
 
@@ -99,6 +129,45 @@ class OsxIconFixPlugin:
                 init_signal.connect(self.fix_all_actions)
                 self._connected_init = True
 
+    def reapply_from_menu(self) -> None:
+        """Re-apply the menu icon fix on demand from the Plugins menu."""
+        if sys.platform != "darwin":
+            self._push_info("Menu icon workaround is only needed on macOS.")
+            return
+
+        if QT_VERSION < QT6_MIN_VERSION:
+            self._push_info(
+                f"Not needed on Qt {QT_VERSION_STR} (Qt < 6): "
+                "menu icons are only hidden by default on macOS in Qt 6+."
+            )
+            return
+
+        QCoreApplication.setAttribute(
+            Qt.ApplicationAttribute.AA_DontShowIconsInMenus, False
+        )
+        updated = self.fix_all_actions()
+        if updated:
+            self._push_info(f"Updated {updated} menu action(s).")
+        else:
+            self._push_info("All menu action icons are already enabled.")
+
+    def show_about(self) -> None:
+        """Show the About dialog with a link to the upstream QGIS issue."""
+        parent = self.iface.mainWindow() if self.iface is not None else None
+        QMessageBox.about(
+            parent,
+            "About OSX Icon Fix",
+            (
+                "<p><b>OSX Icon Fix</b></p>"
+                "<p>Restores missing menu icons on macOS in Qt 6+ by disabling "
+                "<code>AA_DontShowIconsInMenus</code> and enabling "
+                "<code>QAction.setIconVisibleInMenu(True)</code>.</p>"
+                f'<p>Upstream issue: <a href="{ISSUE_URL}">qgis/QGIS#64829</a><br>'
+                f'Repository: <a href="{REPO_URL}">SiggyF/qgis-osx-icon-fix</a></p>'
+                "<p>Created with the use of Gemini.</p>"
+            ),
+        )
+
     def fix_all_actions(self) -> int:
         """Enable menu icons for all existing QActions in the application."""
         updated = 0
@@ -116,7 +185,13 @@ class OsxIconFixPlugin:
         return updated
 
     def unload(self) -> None:
-        """Remove the event filter and disconnect signals on plugin unload."""
+        """Remove menu entries, event filter, and signal connections on unload."""
+        if self.iface is not None:
+            for action in self._menu_actions:
+                self.iface.removePluginMenu(PLUGIN_MENU_NAME, action)
+                action.deleteLater()
+        self._menu_actions.clear()
+
         if self._connected_init and self.iface is not None:
             init_signal = getattr(self.iface, "initializationCompleted", None)
             if init_signal is not None:
