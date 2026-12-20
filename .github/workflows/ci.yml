@@ -99,3 +99,14 @@ jobs:
         with:
           files: qgis_osx_icon_fix.zip
           generate_release_notes: true
+
+      - name: Publish to QGIS Plugins Repository
+        if: env.QGIS_TOKEN != ''
+        env:
+          QGIS_TOKEN: ${{ secrets.QGIS_TOKEN }}
+        run: |
+          curl --fail-with-body -X POST \
+            "https://plugins.qgis.org/plugins/api/qgis_osx_icon_fix/version/add/" \
+            -H "Authorization: Bearer ${QGIS_TOKEN}" \
+            -F "auto_approve_after_scan=true" \
+            -F "package=@qgis_osx_icon_fix.zip"
