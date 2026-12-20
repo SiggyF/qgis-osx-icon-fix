@@ -92,12 +92,15 @@ jobs:
           name: qgis_osx_icon_fix
 
       - name: Build plugin ZIP for release
-        run: zip -r qgis_osx_icon_fix.zip qgis_osx_icon_fix -x "*/__pycache__/*" "*.pyc"
+        run: |
+          version=$(grep -E '^version=' qgis_osx_icon_fix/metadata.txt | cut -d= -f2)
+          zip -r "qgis_osx_icon_fix-${version}.zip" qgis_osx_icon_fix -x "*/__pycache__/*" "*.pyc"
+          echo "PLUGIN_ZIP=qgis_osx_icon_fix-${version}.zip" >> "$GITHUB_ENV"
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          files: qgis_osx_icon_fix.zip
+          files: ${{ env.PLUGIN_ZIP }}
           generate_release_notes: true
 
       - name: Publish to QGIS Plugins Repository
@@ -109,4 +112,4 @@ jobs:
             "https://plugins.qgis.org/plugins/api/qgis_osx_icon_fix/version/add/" \
             -H "Authorization: Bearer ${QGIS_TOKEN}" \
             -F "auto_approve_after_scan=true" \
-            -F "package=@qgis_osx_icon_fix.zip"
+            -F "package=@${PLUGIN_ZIP}"
