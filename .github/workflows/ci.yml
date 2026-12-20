@@ -68,14 +68,16 @@ jobs:
             exit 1
           fi
 
-      - name: Build plugin ZIP
-        run: zip -r qgis_osx_icon_fix.zip qgis_osx_icon_fix -x "*/__pycache__/*" "*.pyc"
+      - name: Stage plugin directory
+        run: |
+          mkdir -p dist/qgis_osx_icon_fix
+          cp qgis_osx_icon_fix/__init__.py qgis_osx_icon_fix/metadata.txt qgis_osx_icon_fix/plugin.py qgis_osx_icon_fix/icon.png dist/qgis_osx_icon_fix/
 
       - name: Upload plugin artifact
         uses: actions/upload-artifact@v4
         with:
           name: qgis_osx_icon_fix
-          path: qgis_osx_icon_fix.zip
+          path: dist/
 
   release:
     needs: package
@@ -88,6 +90,9 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: qgis_osx_icon_fix
+
+      - name: Build plugin ZIP for release
+        run: zip -r qgis_osx_icon_fix.zip qgis_osx_icon_fix -x "*/__pycache__/*" "*.pyc"
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
