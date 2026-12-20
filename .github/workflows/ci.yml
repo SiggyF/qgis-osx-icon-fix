@@ -11,11 +11,32 @@ on:
       - main
 
 jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        env:
+          GIT_DEFAULT_HASH: sha256
+        with:
+          ref: ${{ github.head_ref || github.ref }}
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v5
+
+      - name: Run ruff, black, and isort
+        run: |
+          uv run --python 3.12 --with ruff --with black --with isort ruff check .
+          uv run --python 3.12 --with ruff --with black --with isort black --check .
+          uv run --python 3.12 --with ruff --with black --with isort isort --check-only .
+
   test:
     runs-on: macos-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        env:
+          GIT_DEFAULT_HASH: sha256
         with:
           ref: ${{ github.head_ref || github.ref }}
 
@@ -25,14 +46,16 @@ jobs:
       - name: Run unit tests
         env:
           QT_QPA_PLATFORM: offscreen
-        run: uv run --python 3.12 --with PyQt6 python -m unittest discover -s tests -v
+        run: uv run --python 3.12 --with PyQt6 python -m unittest discover -s tests -t . -v
 
   package:
-    needs: test
+    needs: [lint, test]
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        env:
+          GIT_DEFAULT_HASH: sha256
         with:
           ref: ${{ github.head_ref || github.ref }}
 

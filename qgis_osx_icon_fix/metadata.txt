@@ -12,6 +12,7 @@ homepage=https://github.com/SiggyF/qgis-osx-icon-fix
 repository=https://github.com/SiggyF/qgis-osx-icon-fix
 tracker=https://github.com/SiggyF/qgis-osx-icon-fix/issues
 category=Plugins
+icon=icon.png
 tags=macos,osx,icons,menu,qt6,workaround
 experimental=False
 deprecated=False

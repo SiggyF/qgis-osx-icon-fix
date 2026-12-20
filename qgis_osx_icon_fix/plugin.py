@@ -2,7 +2,14 @@
 
 import sys
 
-from qgis.PyQt.QtCore import QT_VERSION, QT_VERSION_STR, QCoreApplication, QEvent, QObject, Qt
+from qgis.PyQt.QtCore import (
+    QT_VERSION,
+    QT_VERSION_STR,
+    QCoreApplication,
+    QEvent,
+    QObject,
+    Qt,
+)
 from qgis.PyQt.QtGui import QAction, QActionEvent
 from qgis.PyQt.QtWidgets import QApplication, QMenu
 
@@ -25,7 +32,9 @@ def fix_widget_actions(root: QObject) -> int:
 
     Returns the number of actions updated.
     """
-    return sum(_ensure_action_icon_visible(action) for action in root.findChildren(QAction))
+    return sum(
+        _ensure_action_icon_visible(action) for action in root.findChildren(QAction)
+    )
 
 
 class _MenuIconEventFilter(QObject):
@@ -68,7 +77,8 @@ class OsxIconFixPlugin:
 
         if QT_VERSION < QT6_MIN_VERSION:
             self._notify_not_needed(
-                f"Not needed on Qt {QT_VERSION_STR} (Qt < 6): menu icons are only hidden by default on macOS in Qt 6+."
+                f"Not needed on Qt {QT_VERSION_STR} (Qt < 6): "
+                "menu icons are only hidden by default on macOS in Qt 6+."
             )
             return
 
