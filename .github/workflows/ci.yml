@@ -104,12 +104,12 @@ jobs:
           generate_release_notes: true
 
       - name: Publish to QGIS Plugins Repository
-        if: env.QGIS_TOKEN != ''
+        if: env.QGIS_PLUGINS_KEY != ''
         env:
-          QGIS_TOKEN: ${{ secrets.QGIS_TOKEN }}
+          QGIS_PLUGINS_KEY: ${{ secrets.QGIS_PLUGINS_KEY }}
         run: |
           curl --fail-with-body -X POST \
             "https://plugins.qgis.org/plugins/api/qgis_osx_icon_fix/version/add/" \
-            -H "Authorization: Bearer ${QGIS_TOKEN}" \
+            -H "Authorization: Bearer ${QGIS_PLUGINS_KEY}" \
             -F "auto_approve_after_scan=true" \
             -F "package=@${PLUGIN_ZIP}"
