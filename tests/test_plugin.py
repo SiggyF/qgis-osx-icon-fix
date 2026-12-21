@@ -160,6 +160,35 @@ class OsxIconFixPluginTests(unittest.TestCase):
         self.plugin.unload()
         self.assertEqual(len(self.iface.removed_menu_actions), 2)
 
+    def test_reapply_emits_changed_even_when_attr_already_false_and_parentless(
+        self,
+    ) -> None:
+        QCoreApplication.setAttribute(
+            Qt.ApplicationAttribute.AA_DontShowIconsInMenus, False
+        )
+        menu = self.main_window.menuBar().addMenu("File")
+        # Default unset (-1) action with no parent, attached only to QMenu.
+        parentless_action = QAction("Open")
+        menu.addAction(parentless_action)
+
+        changed_count = 0
+
+        def on_changed() -> None:
+            nonlocal changed_count
+            changed_count += 1
+
+        parentless_action.changed.connect(on_changed)
+        self.assertTrue(parentless_action.isIconVisibleInMenu())
+
+        with patch.object(sys, "platform", "darwin"):
+            self.plugin.initGui()
+        self.assertEqual(changed_count, 1)
+
+        with patch.object(sys, "platform", "darwin"):
+            self.plugin.reapply_from_menu()
+        self.assertGreater(changed_count, 1)
+        self.assertTrue(parentless_action.isIconVisibleInMenu())
+
 
 if __name__ == "__main__":
     unittest.main()
