@@ -12,7 +12,7 @@ from qgis.PyQt.QtCore import (
     Qt,
 )
 from qgis.PyQt.QtGui import QAction, QActionEvent, QIcon
-from qgis.PyQt.QtWidgets import QApplication, QMenu, QMessageBox
+from qgis.PyQt.QtWidgets import QApplication, QMenu, QMessageBox, QWidget
 
 QT6_MIN_VERSION = 0x060000
 PLUGIN_MENU_NAME = "OSX Icon Fix"
@@ -20,25 +20,50 @@ ISSUE_URL = "https://github.com/qgis/QGIS/issues/64829"
 REPO_URL = "https://github.com/SiggyF/qgis-osx-icon-fix"
 
 
-def _ensure_action_icon_visible(action: QAction) -> bool:
+def _ensure_action_icon_visible(action: QAction, *, force: bool = False) -> bool:
     """Ensure a QAction displays its icon in menus.
 
-    Returns True if the action's visibility flag was updated.
+    Returns True if the action was updated or forced to re-sync.
     """
-    if action.isIconVisibleInMenu():
+    if action.isSeparator():
         return False
+    # Always call setIconVisibleInMenu(True) even if isIconVisibleInMenu() is
+    # already True: when AA_DontShowIconsInMenus is False, actions with an
+    # unset (-1) flag report True without emitting changed(), leaving native
+    # macOS NSMenuItems without icons.
+    if force and action.isIconVisibleInMenu():
+        action.setIconVisibleInMenu(False)
     action.setIconVisibleInMenu(True)
     return True
 
 
-def fix_widget_actions(root: QObject) -> int:
-    """Enable menu icons for all QAction children under a QObject.
+def _iter_widget_actions(root: QObject):
+    """Yield all QActions owned by or attached to widgets under root."""
+    yield from root.findChildren(QAction)
+    if isinstance(root, QWidget):
+        yield from root.actions()
+    for widget in root.findChildren(QWidget):
+        yield from widget.actions()
 
-    Returns the number of actions updated.
+
+def fix_widget_actions(
+    root: QObject, *, force: bool = False, seen: set[int] | None = None
+) -> int:
+    """Enable menu icons for all QActions under a QObject.
+
+    Returns the number of unique non-separator actions processed.
     """
-    return sum(
-        _ensure_action_icon_visible(action) for action in root.findChildren(QAction)
-    )
+    if seen is None:
+        seen = set()
+    updated = 0
+    for action in _iter_widget_actions(root):
+        action_id = id(action)
+        if action_id in seen:
+            continue
+        seen.add(action_id)
+        if _ensure_action_icon_visible(action, force=force):
+            updated += 1
+    return updated
 
 
 class _MenuIconEventFilter(QObject):
@@ -145,11 +170,11 @@ class OsxIconFixPlugin:
         QCoreApplication.setAttribute(
             Qt.ApplicationAttribute.AA_DontShowIconsInMenus, False
         )
-        updated = self.fix_all_actions()
+        updated = self.fix_all_actions(force=True)
         if updated:
-            self._push_info(f"Updated {updated} menu action(s).")
+            self._push_info(f"Re-applied menu icon fix to {updated} menu action(s).")
         else:
-            self._push_info("All menu action icons are already enabled.")
+            self._push_info("No menu actions found.")
 
     def show_about(self) -> None:
         """Show the About dialog with a link to the upstream QGIS issue."""
@@ -168,19 +193,20 @@ class OsxIconFixPlugin:
             ),
         )
 
-    def fix_all_actions(self) -> int:
+    def fix_all_actions(self, *, force: bool = False) -> int:
         """Enable menu icons for all existing QActions in the application."""
+        seen: set[int] = set()
         updated = 0
         main_window = self.iface.mainWindow() if self.iface is not None else None
         if main_window is not None:
-            updated += fix_widget_actions(main_window)
+            updated += fix_widget_actions(main_window, force=force, seen=seen)
 
         app = QApplication.instance()
         if app is not None:
-            updated += fix_widget_actions(app)
+            updated += fix_widget_actions(app, force=force, seen=seen)
             for widget in app.topLevelWidgets():
                 if widget is not main_window:
-                    updated += fix_widget_actions(widget)
+                    updated += fix_widget_actions(widget, force=force, seen=seen)
 
         return updated
 
